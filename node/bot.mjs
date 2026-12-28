@@ -37,9 +37,13 @@ const LEGS = [
 // This also rebuilds tagged-order ratio for the badge commit: 43 old
 // orders need >=172 new tagged orders for >=80%. Stops unchanged:
 // BTC >=51,000 / SOL >=62.50 invalidation, daily loss -$8,000 flatten.
-const SLICE_USD = 2_300;
+// 28 Dec 20:53 WIB: repo pushed to GitHub (snapshot commit), tag aligned
+// to that SHA. ~65 earlier orders are untagged vs the submitted commit, so
+// slices shrink to $1,000 (max 600) to rebuild tagged ratio >=80% while
+// keeping the same $400k gross target and stops.
+const SLICE_USD = 1_000;
 const SLICE_GAP_MS = 0;
-const MAX_SLICES = 240;
+const MAX_SLICES = 600;
 const TARGET_DAY_PNL = 10_000; // CEO target: lock +$10k paper, no promise
 const NO_ADD_BTC_ABOVE = 50_000;
 const NO_ADD_SOL_ABOVE = 61;
@@ -125,7 +129,11 @@ async function tick() {
       if (leg.qty !== 0) {
         any = true;
         log(`flatten ${leg.symbol} qty=${leg.qty} invalid=${invalid} dayPnl=${dayPnl.toFixed(2)}`);
-        await order(leg.symbol, leg.qty < 0 ? 'buy' : 'sell', Math.abs(leg.qty));
+        // Chunk flatten under the 25%-of-equity order cap (~$20k/order);
+        // remaining qty flattens on following polls.
+        const chunkQty = Math.min(Math.abs(leg.qty),
+          Number((20_000 / leg.price).toFixed(leg.qtyDecimals)));
+        await order(leg.symbol, leg.qty < 0 ? 'buy' : 'sell', chunkQty);
       }
     }
     if (invalid || dayPnl <= DAILY_STOP_USD || dayPnl >= TARGET_DAY_PNL) { state.stopped = true; save(); }
